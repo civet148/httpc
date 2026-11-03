@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+
 	"github.com/civet148/httpc"
 	"github.com/civet148/log"
 	"github.com/valyala/fastjson"
@@ -19,7 +20,7 @@ func main() {
 }
 
 func FilfoxGet(c *httpc.Client) {
-	c.Header().Set("token", "12345678901234567890")
+	c.SetHeader("token", "12345678901234567890")
 
 	uv := httpc.NewUrlValues()
 	uv.Add("page", 0).Add("pageSize", 15)

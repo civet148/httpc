@@ -1,6 +1,6 @@
 module github.com/civet148/httpc
 
-go 1.15
+go 1.26
 
 require (
 	github.com/civet148/gotools v1.4.1

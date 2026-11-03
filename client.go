@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"github.com/civet148/log"
 	"io"
 	"io/ioutil"
 	"mime/multipart"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/civet148/log"
 )
 
 type uploadFile struct {
@@ -24,9 +25,10 @@ type uploadFile struct {
 }
 
 type Client struct {
-	cli    http.Client
-	header http.Header
-	locker sync.RWMutex
+	cli       http.Client
+	header    http.Header
+	locker    sync.RWMutex
+	printCurl bool
 }
 
 func init() {
@@ -92,23 +94,23 @@ func (c *Client) WithContentTypeJSON() *Client {
 	return c
 }
 
-func (c *Client) WithToken(token string) *Client {
-	c.setHeader(HEADER_KEY_TOKEN, token)
-	return c
-}
-
 func (c *Client) WithBasicAuth(username, password string) *Client {
 	c.setHeader(HEADER_KEY_AUTHORIZATION, "Basic "+basicAuth(username, password))
 	return c
 }
 
 func (c *Client) WithOAuth2(token string) *Client {
-	c.WithBearerToken(token)
+	c.WithBearerAuth(token)
 	return c
 }
 
-func (c *Client) WithBearerToken(token string) *Client {
+func (c *Client) WithBearerAuth(token string) *Client {
 	c.setHeader(HEADER_KEY_AUTHORIZATION, "Bearer "+token)
+	return c
+}
+
+func (c *Client) WithPrintCURL() *Client {
+	c.printCurl = true
 	return c
 }
 
