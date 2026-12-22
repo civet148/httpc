@@ -390,7 +390,7 @@ func (c *Client) SendRequest(header http.Header, strMethod, strUrl string, body 
 	}
 
 	if c.printCurl {
-		log.Infof("curl command:\n%s", c.buildCurlCommand(req, bodyData))
+		log.Infof("curl command [%s]", c.buildCurlCommand(req, bodyData))
 	}
 
 	if resp, err = c.cli.Do(req); err != nil {
@@ -515,4 +515,3 @@ func (c *Client) buildCurlCommand(req *http.Request, body []byte) string {
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
-

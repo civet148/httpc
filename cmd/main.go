@@ -2,16 +2,17 @@ package main
 
 import (
 	"fmt"
-	"github.com/civet148/httpc"
-	"github.com/civet148/httpc/mock"
-	"github.com/civet148/log"
-	"github.com/gin-gonic/gin"
-	"github.com/urfave/cli/v2"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
 	"strings"
+
+	"github.com/civet148/httpc"
+	"github.com/civet148/httpc/mock"
+	"github.com/civet148/log"
+	"github.com/gin-gonic/gin"
+	"github.com/urfave/cli/v2"
 )
 
 const (
@@ -197,13 +198,13 @@ var downloadCmd = &cli.Command{
 }
 
 var getCmd = &cli.Command{
-	Name:      CMD_NAME_GET,
-	ArgsUsage: "<url>",
-	Flags:     []cli.Flag{},
+	Name:  CMD_NAME_GET,
+	Usage: "get url",
+	Flags: []cli.Flag{},
 	Action: func(cctx *cli.Context) error {
 		strUrl := cctx.Args().First()
 		c := httpc.NewClient()
-		resp, err := c.Get(strUrl, nil)
+		resp, err := c.WithPrintCURL().Get(strUrl, nil)
 		if err != nil {
 			return log.Errorf("send request error [%s]", err)
 		}
