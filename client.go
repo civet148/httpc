@@ -12,11 +12,16 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/civet148/log"
+)
+
+const (
+	DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 )
 
 type uploadFile struct {
@@ -109,8 +114,19 @@ func (c *Client) WithBearerAuth(token string) *Client {
 	return c
 }
 
+// WithPrintCURL 本次调用请求时打印等价的 curl 命令行
 func (c *Client) WithPrintCURL() *Client {
 	c.printCurl = true
+	return c
+}
+
+// WithUserAgent set http header User-Agent, 如果参数是空则自动填充常见浏览器UA
+func (c *Client) WithUserAgent(uas ...string) *Client {
+	if len(uas) == 0 {
+		c.setHeader(HEADER_KEY_USER_AGENT, DefaultUserAgent)
+	} else {
+		c.setHeader(HEADER_KEY_USER_AGENT, uas[0])
+	}
 	return c
 }
 
@@ -353,7 +369,17 @@ func (c *Client) SendRequest(header http.Header, strMethod, strUrl string, body 
 
 	var req *http.Request
 	var resp *http.Response
+	var bodyData []byte
 	strUrl = c.makeQueryUrl(strUrl, queries...)
+
+	if c.printCurl && body != nil { //缓存请求体用于打印curl命令行
+		if bodyData, err = ioutil.ReadAll(body); err != nil {
+			log.Errorf("read request body error [%s]", err)
+			return
+		}
+		body = bytes.NewReader(bodyData)
+	}
+
 	if req, err = http.NewRequest(strMethod, strUrl, body); err != nil {
 		log.Errorf("new request error [%s]", err)
 		return
@@ -361,6 +387,10 @@ func (c *Client) SendRequest(header http.Header, strMethod, strUrl string, body 
 
 	if header != nil {
 		req.Header = header
+	}
+
+	if c.printCurl {
+		log.Infof("curl command:\n%s", c.buildCurlCommand(req, bodyData))
 	}
 
 	if resp, err = c.cli.Do(req); err != nil {
@@ -440,3 +470,49 @@ func (c *Client) getMultipartReader(params url.Values) (reader io.Reader, conten
 
 	return body, writer.FormDataContentType(), nil
 }
+
+// buildCurlCommand 根据请求构建等价的 curl 命令行
+func (c *Client) buildCurlCommand(req *http.Request, body []byte) string {
+	var sb strings.Builder
+	sb.WriteString("curl --location --request ")
+	sb.WriteString(req.Method)
+	sb.WriteString(" ")
+	sb.WriteString(shellQuote(req.URL.String()))
+
+	if tr, ok := c.cli.Transport.(*http.Transport); ok && tr.TLSClientConfig != nil && tr.TLSClientConfig.InsecureSkipVerify {
+		sb.WriteString(" --insecure")
+	}
+
+	//按header key排序保证输出顺序稳定
+	keys := make([]string, 0, len(req.Header))
+	for k := range req.Header {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		for _, v := range req.Header[k] {
+			sb.WriteString(" \\\n--header ")
+			sb.WriteString(shellQuote(k + ": " + v))
+		}
+	}
+
+	if len(body) > 0 {
+		contentType := req.Header.Get(HEADER_KEY_CONTENT_TYPE)
+		strFlag := "--data-raw"
+		if strings.HasPrefix(contentType, CONTENT_TYPE_NAME_MULTIPART_FORM_DATA) ||
+			strings.HasPrefix(contentType, CONTENT_TYPE_NAME_OCTET_STREAM) { //二进制请求体原样传输
+			strFlag = "--data-binary"
+		}
+		sb.WriteString(" \\\n")
+		sb.WriteString(strFlag)
+		sb.WriteString(" ")
+		sb.WriteString(shellQuote(string(body)))
+	}
+	return sb.String()
+}
+
+// shellQuote 使用单引号包裹字符串，避免shell解析特殊字符
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+

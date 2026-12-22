@@ -4,10 +4,11 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
-	"github.com/civet148/log"
-	"github.com/valyala/fastjson"
 	"net/http"
 	"net/url"
+
+	"github.com/civet148/log"
+	"github.com/valyala/fastjson"
 )
 
 const (
@@ -27,6 +28,7 @@ const (
 	HEADER_KEY_AUTHORIZATION  = "Authorization"
 	HEADER_KEY_CONTENT_LENGTH = "Content-Length"
 	HEADER_KEY_TOKEN          = "token"
+	HEADER_KEY_USER_AGENT     = "User-Agent"
 )
 
 const (
