@@ -78,7 +78,13 @@ func (c *Client) GetHeader() http.Header {
 	if c.header == nil {
 		c.header = http.Header{}
 	}
-	return c.header
+	c.locker.RLock()
+	defer c.locker.RUnlock()
+	var header = make(http.Header)
+	for k, v := range c.header {
+		header[k] = v
+	}
+	return header
 }
 
 func (c *Client) SetValue(key, value string) *Client {
