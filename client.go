@@ -350,6 +350,9 @@ func (c *Client) get(strUrl string, values url.Values) (r *Response, err error) 
 }
 
 func (c *Client) makeQueryUrl(strUrl string, queries ...url.Values) string {
+	if !strings.Contains(strUrl, "https") && !strings.Contains(strUrl, "http") || !strings.Contains(strUrl, "HTTPS") && !strings.Contains(strUrl, "HTTP") {
+		strUrl = fmt.Sprintf("https://%s", strUrl)
+	}
 	if len(queries) == 0 {
 		return strUrl
 	}
