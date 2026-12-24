@@ -40,10 +40,35 @@ const (
 	CONTENT_TYPE_NAME_OCTET_STREAM           = "application/octet-stream"          //content-type (binary)
 )
 
-type Option struct {
+type clientOption struct {
 	Timeout int
 	Header  http.Header
 	TlsConf *tls.Config
+}
+
+type Option func(*clientOption)
+
+func WithTimeout(timeout int) Option {
+	return func(o *clientOption) {
+		o.Timeout = timeout
+	}
+}
+func WithValue(key, value string) Option {
+	return func(o *clientOption) {
+		o.Header.Add(key, value)
+	}
+}
+
+func WithHeader(header http.Header) Option {
+	return func(o *clientOption) {
+		o.Header = header
+	}
+}
+
+func WithTlsConf(tlsConf *tls.Config) Option {
+	return func(o *clientOption) {
+		o.TlsConf = tlsConf
+	}
 }
 
 type Response struct {

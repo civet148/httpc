@@ -203,7 +203,7 @@ var getCmd = &cli.Command{
 	Flags: []cli.Flag{},
 	Action: func(cctx *cli.Context) error {
 		strUrl := cctx.Args().First()
-		c := httpc.NewClient()
+		c := httpc.NewClient(httpc.WithTimeout(3))
 		resp, err := c.WithPrintCURL().Get(strUrl, nil)
 		if err != nil {
 			return log.Errorf("send request error [%s]", err)

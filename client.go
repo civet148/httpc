@@ -40,32 +40,24 @@ func init() {
 	log.SetLevel(log.LEVEL_INFO)
 }
 
-func NewClient(opts ...*Option) (c *Client) {
-	var header http.Header
+func NewClient(opts ...Option) (c *Client) {
 	var tlsConf *tls.Config
-	var opt *Option
+	var opt = &clientOption{
+		Timeout: 30,
+		Header:  make(http.Header),
+	}
 	for _, o := range opts {
-		opt = o
+		o(opt)
 	}
-	if opt != nil {
-		header = opt.Header
-		tlsConf = opt.TlsConf
-	} else {
-		opt = &Option{
-			Timeout: 30,
-			Header:  nil,
-			TlsConf: &tls.Config{},
-		}
-	}
+
 	var transport http.RoundTripper
-	if tlsConf != nil {
+	if opt.TlsConf != nil {
 		transport = &http.Transport{
 			TLSClientConfig: tlsConf,
 		}
 	}
-	log.Debugf("TLS transport [%+v]", transport)
 	return &Client{
-		header: header,
+		header: opt.Header,
 		cli: http.Client{
 			Transport: transport,
 			Timeout:   time.Duration(opt.Timeout) * time.Second,
@@ -89,7 +81,7 @@ func (c *Client) GetHeader() http.Header {
 	return c.header
 }
 
-func (c *Client) SetHeader(key, value string) *Client {
+func (c *Client) SetValue(key, value string) *Client {
 	c.setHeader(key, value)
 	return c
 }

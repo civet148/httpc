@@ -20,7 +20,7 @@ func main() {
 }
 
 func FilfoxGet(c *httpc.Client) {
-	c.SetHeader("token", "12345678901234567890")
+	c.SetValue("token", "12345678901234567890")
 
 	uv := httpc.NewUrlValues()
 	uv.Add("page", 0).Add("pageSize", 15)
