@@ -128,23 +128,17 @@ func (c *Client) WithUserAgent(uas ...string) *Client {
 	return c
 }
 
-func (c *Client) GetEx(strUrl string, values url.Values, v interface{}) (status int, err error) {
+func (c *Client) Get(strUrl string, values url.Values, v any) (statusCode int, err error) {
 	var r *Response
-	if r, err = c.Get(strUrl, values); err != nil {
+	if r, err = c.get(strUrl, values); err != nil {
 		return http.StatusBadGateway, err
 	}
-	if r.StatusCode == http.StatusOK {
-		if err = r.Unmarshal(v); err != nil {
-			log.Errorf("unmarshal response body data to struct error [%s]", err)
+	if len(r.Body) != 0 {
+		if err = scanReply(r.Body, v); err != nil {
 			return r.StatusCode, err
 		}
 	}
 	return r.StatusCode, nil
-}
-
-// send a http request by GET method
-func (c *Client) Get(strUrl string, values url.Values) (r *Response, err error) {
-	return c.get(strUrl, values)
 }
 
 // send a http request by GET method and copy to writter
@@ -350,7 +344,7 @@ func (c *Client) get(strUrl string, values url.Values) (r *Response, err error) 
 }
 
 func (c *Client) makeQueryUrl(strUrl string, queries ...url.Values) string {
-	if !strings.Contains(strUrl, "https") && !strings.Contains(strUrl, "http") || !strings.Contains(strUrl, "HTTPS") && !strings.Contains(strUrl, "HTTP") {
+	if !strings.Contains(strUrl, "https") && !strings.Contains(strUrl, "http") && !strings.Contains(strUrl, "HTTPS") && !strings.Contains(strUrl, "HTTP") {
 		strUrl = fmt.Sprintf("https://%s", strUrl)
 	}
 	if len(queries) == 0 {
