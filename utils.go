@@ -4,8 +4,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"reflect"
 	"strconv"
+	"strings"
 )
 
 func basicAuth(username, password string) string {
@@ -40,6 +42,14 @@ func scanReply(reply []byte, v any) error {
 			elemVal.SetBytes(reply)
 		}
 	default:
+		if writer, ok := v.(io.Writer); ok {
+			reader := strings.NewReader(string(reply))
+			_, err := io.Copy(writer, reader)
+			if err != nil {
+				return err
+			}
+			return nil
+		}
 		// 尝试JSON反序列化到结构体
 		return json.Unmarshal(reply, v)
 	}

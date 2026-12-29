@@ -138,53 +138,29 @@ func (c *Client) Get(strUrl string, opts ...HttpOption) (r *Response, err error)
 }
 
 // send a http request by GET method and copy to writter
-func (c *Client) CopyFile(strUrl string, writer io.Writer, opts ...HttpOption) (written int64, err error) {
-	var r *http.Response
-	var options = &Options{}
-	for _, o := range opts {
-		o(options)
-	}
-	if len(options.queries) > 0 { //URL路径查询参数
-		strUrl = fmt.Sprintf("%s?%s", strUrl, options.queries.Encode())
-	}
-	r, err = http.Get(strUrl)
+func (c *Client) CopyFile(strUrl string, writer io.Writer, opts ...HttpOption) (r *Response, err error) {
+	opts = append(opts, WithReply(writer))
+	r, err = c.get(strUrl, opts...)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer r.Body.Close()
-	written, err = io.Copy(writer, r.Body)
-	if err != nil {
-		return 0, err
-	}
-	return
+	return r, nil
 }
 
 // send a http request by GET method and save to file
-func (c *Client) SaveFile(strUrl string, strFilePath string, opts ...HttpOption) (written int64, err error) {
-	var r *http.Response
-	var options = &Options{}
-	for _, o := range opts {
-		o(options)
-	}
-	if len(options.queries) > 0 { //URL路径查询参数
-		strUrl = fmt.Sprintf("%s?%s", strUrl, options.queries.Encode())
-	}
-	r, err = http.Get(strUrl)
+func (c *Client) SaveFile(strUrl string, strFilePath string, opts ...HttpOption) (r *Response, err error) {
+	var writer *os.File
+	writer, err = os.Create(strFilePath)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer r.Body.Close()
-	var dst *os.File
-	dst, err = os.Create(strFilePath)
+	defer writer.Close()
+	opts = append(opts, WithReply(writer))
+	r, err = c.get(strUrl, opts...)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer dst.Close()
-	written, err = io.Copy(dst, r.Body)
-	if err != nil {
-		return 0, err
-	}
-	return
+	return r, nil
 }
 
 // send a http request by POST method with application/x-www-form-urlencoded
