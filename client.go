@@ -34,33 +34,35 @@ type Client struct {
 	header    http.Header
 	locker    sync.RWMutex
 	printCurl bool
+	debug     bool
 }
 
 func init() {
 	log.SetLevel(log.LEVEL_INFO)
 }
 
-func NewClient(opts ...Option) (c *Client) {
+func NewClient(opts ...DialOption) (c *Client) {
 	var tlsConf *tls.Config
-	var opt = &clientOption{
+	var dialOptions = &clientOption{
 		Timeout: 30,
 		Header:  make(http.Header),
 	}
 	for _, o := range opts {
-		o(opt)
+		o(dialOptions)
 	}
 
 	var transport http.RoundTripper
-	if opt.TlsConf != nil {
+	if dialOptions.TlsConf != nil {
 		transport = &http.Transport{
 			TLSClientConfig: tlsConf,
 		}
 	}
 	return &Client{
-		header: opt.Header,
+		debug:  dialOptions.debug,
+		header: dialOptions.Header,
 		cli: http.Client{
 			Transport: transport,
-			Timeout:   time.Duration(opt.Timeout) * time.Second,
+			Timeout:   time.Duration(dialOptions.Timeout) * time.Second,
 		},
 	}
 }
@@ -128,24 +130,32 @@ func (c *Client) WithUserAgent(uas ...string) *Client {
 	return c
 }
 
-func (c *Client) Get(strUrl string, values url.Values, v any) (statusCode int, err error) {
-	var r *Response
-	if r, err = c.get(strUrl, values); err != nil {
-		return http.StatusBadGateway, err
+func (c *Client) Get(strUrl string, opts ...HttpOption) (r *Response, err error) {
+	var options = &Options{}
+	for _, o := range opts {
+		o(options)
 	}
-	if len(r.Body) != 0 {
-		if err = scanReply(r.Body, v); err != nil {
-			return r.StatusCode, err
+	if r, err = c.get(strUrl, options.queries); err != nil {
+		return r, err
+	}
+	if len(r.Body) != 0 && options.reply != nil {
+		if err = scanReply(r.Body, options.reply); err != nil {
+			log.Errorf("scan reply error [%s] data body [%s]", err, r.Body)
+			return r, nil
 		}
 	}
-	return r.StatusCode, nil
+	return r, nil
 }
 
 // send a http request by GET method and copy to writter
-func (c *Client) CopyFile(strUrl string, writer io.Writer, queries ...url.Values) (written int64, err error) {
+func (c *Client) CopyFile(strUrl string, writer io.Writer, opts ...HttpOption) (written int64, err error) {
 	var r *http.Response
-	for _, query := range queries { //URL路径查询参数
-		strUrl = fmt.Sprintf("%s?%s", strUrl, query.Encode())
+	var options = &Options{}
+	for _, o := range opts {
+		o(options)
+	}
+	if len(options.queries) > 0 { //URL路径查询参数
+		strUrl = fmt.Sprintf("%s?%s", strUrl, options.queries.Encode())
 	}
 	r, err = http.Get(strUrl)
 	if err != nil {
@@ -160,10 +170,14 @@ func (c *Client) CopyFile(strUrl string, writer io.Writer, queries ...url.Values
 }
 
 // send a http request by GET method and save to file
-func (c *Client) SaveFile(strUrl string, strFilePath string, queries ...url.Values) (written int64, err error) {
+func (c *Client) SaveFile(strUrl string, strFilePath string, opts ...HttpOption) (written int64, err error) {
 	var r *http.Response
-	for _, query := range queries { //URL路径查询参数
-		strUrl = fmt.Sprintf("%s?%s", strUrl, query.Encode())
+	var options = &Options{}
+	for _, o := range opts {
+		o(options)
+	}
+	if len(options.queries) > 0 { //URL路径查询参数
+		strUrl = fmt.Sprintf("%s?%s", strUrl, options.queries.Encode())
 	}
 	r, err = http.Get(strUrl)
 	if err != nil {
@@ -184,76 +198,56 @@ func (c *Client) SaveFile(strUrl string, strFilePath string, queries ...url.Valu
 }
 
 // send a http request by POST method with application/x-www-form-urlencoded
-func (c *Client) PostUrlEncoded(strUrl string, values url.Values, queries ...url.Values) (r *Response, err error) {
-	return c.do(HTTP_METHOD_POST, strUrl, values, queries...)
-}
-
-// send a http request by GET method and unmarshal json data to struct v
-func (c *Client) GetJson(strUrl string, values url.Values, v interface{}) (status int, err error) {
-	var r *Response
-	if r, err = c.get(strUrl, values); err != nil {
-		log.Errorf("GET url [%s] values [%+v] error [%s]", strUrl, values, err.Error())
-		return
-	}
-	if r.StatusCode != http.StatusOK {
-		err = fmt.Errorf("GET url [%s] values [%+v] remote server status code [%v]", strUrl, values, r.StatusCode)
-		log.Errorf(err.Error())
-		return r.StatusCode, err
-	}
-	//log.Debugf("url [%s] values [%+v] response [%s]", strUrl, values, string(r.Body))
-	if err = json.Unmarshal(r.Body, v); err != nil {
-		log.Errorf("json unmarshal error [%s] data body [%s]", err, r.Body)
-		return
-	}
-	return http.StatusOK, nil
+func (c *Client) PostUrlEncoded(strUrl string, values url.Values, opts ...HttpOption) (r *Response, err error) {
+	return c.do(HTTP_METHOD_POST, strUrl, values, opts...)
 }
 
 // send a http request by PUT method
-func (c *Client) Put(strUrl string, body io.Reader, queries ...url.Values) (r *Response, err error) {
-	return c.SendRequest(c.header, HTTP_METHOD_PUT, strUrl, body, queries...)
+func (c *Client) Put(strUrl string, body io.Reader, opts ...HttpOption) (r *Response, err error) {
+	return c.sendRequest(c.header, HTTP_METHOD_PUT, strUrl, body, opts...)
 }
 
 // send a http request by DELETE method
-func (c *Client) Delete(strUrl string, queries ...url.Values) (r *Response, err error) {
-	return c.do(HTTP_METHOD_DELETE, strUrl, nil, queries...)
+func (c *Client) Delete(strUrl string, opts ...HttpOption) (r *Response, err error) {
+	return c.do(HTTP_METHOD_DELETE, strUrl, nil, opts...)
 }
 
 // send a http request by TRACE method
-func (c *Client) Trace(strUrl string, queries ...url.Values) (r *Response, err error) {
-	return c.do(HTTP_METHOD_TRACE, strUrl, nil, queries...)
+func (c *Client) Trace(strUrl string, opts ...HttpOption) (r *Response, err error) {
+	return c.do(HTTP_METHOD_TRACE, strUrl, nil, opts...)
 }
 
 // send a http request by PATCH method
-func (c *Client) Patch(strUrl string, queries ...url.Values) (r *Response, err error) {
-	return c.do(HTTP_METHOD_PATCH, strUrl, nil, queries...)
+func (c *Client) Patch(strUrl string, opts ...HttpOption) (r *Response, err error) {
+	return c.do(HTTP_METHOD_PATCH, strUrl, nil, opts...)
 }
 
 // send a http request by POST method with content-type specified
 // data type could be string,[]byte,url.Values,struct and so on
-func (c *Client) Post(strContentType string, strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) Post(strContentType string, strUrl string, data interface{}, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(strContentType)
-	return c.do(HTTP_METHOD_POST, strUrl, data, queries...)
+	return c.do(HTTP_METHOD_POST, strUrl, data, opts...)
 }
 
 // send a http request by POST method with content-type application/json
 // data type could be string,[]byte,url.Values,struct and so on and
-func (c *Client) PostJson(strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) PostJson(strUrl string, data interface{}, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(CONTENT_TYPE_NAME_APPLICATION_JSON)
-	return c.do(HTTP_METHOD_POST, strUrl, data, queries...)
+	return c.do(HTTP_METHOD_POST, strUrl, data, opts...)
 }
 
 // send a http request by POST method with content-type text/plain
 // data type must could be string,[]byte,url.Values,struct and so on
-func (c *Client) PostTextPlain(strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) PostTextPlain(strUrl string, data interface{}, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(CONTENT_TYPE_NAME_TEXT_PLAIN)
-	return c.do(HTTP_METHOD_POST, strUrl, data, queries...)
+	return c.do(HTTP_METHOD_POST, strUrl, data, opts...)
 }
 
 // send a http request by POST method with content-type multipart/form-data
 // data type must could be string,[]byte,url.Values,struct and so on
-func (c *Client) PostFormData(strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) PostFormData(strUrl string, data interface{}, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(CONTENT_TYPE_NAME_MULTIPART_FORM_DATA)
-	return c.do(HTTP_METHOD_POST, strUrl, data, queries...)
+	return c.do(HTTP_METHOD_POST, strUrl, data, opts...)
 }
 
 /*
@@ -266,16 +260,16 @@ example:
 	      "image_file":"@/tmp/a.jpg"
 	}
 */
-func (c *Client) PostFormDataMultipart(strUrl string, params url.Values, queries ...url.Values) (r *Response, err error) {
+func (c *Client) PostFormDataMultipart(strUrl string, params url.Values, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(CONTENT_TYPE_NAME_MULTIPART_FORM_DATA)
-	return c.doPostFormDataMultipart(strUrl, params, queries...)
+	return c.doPostFormDataMultipart(strUrl, params, opts...)
 }
 
 // send a http request by POST method with content-type multipart/form-data
 // data type must could be string,[]byte,url.Values,struct and so on
-func (c *Client) PostFormUrlEncoded(strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) PostFormUrlEncoded(strUrl string, data any, opts ...HttpOption) (r *Response, err error) {
 	c.setContentType(CONTENT_TYPE_NAME_X_WWW_FORM_URL_ENCODED)
-	return c.do(HTTP_METHOD_POST, strUrl, data, queries...)
+	return c.do(HTTP_METHOD_POST, strUrl, data, opts...)
 }
 
 func (c *Client) setHeader(key, value string) {
@@ -292,7 +286,7 @@ func (c *Client) setContentType(contentType string) {
 }
 
 // do send request to destination host
-func (c *Client) do(strMethod, strUrl string, data interface{}, queries ...url.Values) (r *Response, err error) {
+func (c *Client) do(strMethod, strUrl string, data any, opts ...HttpOption) (r *Response, err error) {
 
 	var body io.Reader
 
@@ -324,7 +318,7 @@ func (c *Client) do(strMethod, strUrl string, data interface{}, queries ...url.V
 		}
 	}
 
-	if r, err = c.SendRequest(c.header, strMethod, strUrl, body, queries...); err != nil {
+	if r, err = c.sendRequest(c.header, strMethod, strUrl, body, opts...); err != nil {
 		return
 	}
 	return
@@ -340,32 +334,42 @@ func (c *Client) get(strUrl string, values url.Values) (r *Response, err error) 
 		u.RawQuery = values.Encode()
 		strUrl = u.String()
 	}
-	return c.SendRequest(c.header, HTTP_METHOD_GET, strUrl, nil)
+	return c.sendRequest(c.header, HTTP_METHOD_GET, strUrl, nil)
 }
 
-func (c *Client) makeQueryUrl(strUrl string, queries ...url.Values) string {
+func (c *Client) makeQueryUrl(strUrl string, opts ...HttpOption) string {
 	if !strings.Contains(strUrl, "https") && !strings.Contains(strUrl, "http") && !strings.Contains(strUrl, "HTTPS") && !strings.Contains(strUrl, "HTTP") {
 		strUrl = fmt.Sprintf("https://%s", strUrl)
 	}
-	if len(queries) == 0 {
+	defer func() {
+		if c.debug {
+			log.Infof("request url [%s]", strUrl)
+		}
+	}()
+
+	if len(opts) == 0 {
 		return strUrl
 	}
+
 	var params []string
-	for _, query := range queries { //URL路径查询参数
-		params = append(params, query.Encode())
+	var options = &Options{}
+	for _, o := range opts {
+		o(options)
+	}
+	if len(options.queries) != 0 { //URL路径查询参数
+		params = append(params, options.queries.Encode())
 	}
 	query := strings.Join(params, "&")
 	strUrl = fmt.Sprintf("%s?%s", strUrl, query)
-	log.Debugf("query url [%s]", strUrl)
 	return strUrl
 }
 
-func (c *Client) SendRequest(header http.Header, strMethod, strUrl string, body io.Reader, queries ...url.Values) (r *Response, err error) {
+func (c *Client) sendRequest(header http.Header, strMethod, strUrl string, body io.Reader, opts ...HttpOption) (r *Response, err error) {
 
 	var req *http.Request
 	var resp *http.Response
 	var bodyData []byte
-	strUrl = c.makeQueryUrl(strUrl, queries...)
+	strUrl = c.makeQueryUrl(strUrl, opts...)
 
 	if c.printCurl && body != nil { //缓存请求体用于打印curl命令行
 		if bodyData, err = ioutil.ReadAll(body); err != nil {
@@ -407,7 +411,7 @@ func (c *Client) SendRequest(header http.Header, strMethod, strUrl string, body 
 	return
 }
 
-func (c *Client) doPostFormDataMultipart(strUrl string, params url.Values, queries ...url.Values) (r *Response, err error) {
+func (c *Client) doPostFormDataMultipart(strUrl string, params url.Values, opts ...HttpOption) (r *Response, err error) {
 	var body io.Reader
 	var contentType string
 	body, contentType, err = c.getMultipartReader(params)
@@ -415,7 +419,7 @@ func (c *Client) doPostFormDataMultipart(strUrl string, params url.Values, queri
 		return nil, log.Errorf(err.Error())
 	}
 	c.setHeader(HEADER_KEY_CONTENT_TYPE, contentType)
-	return c.SendRequest(c.header, HTTP_METHOD_POST, strUrl, body, queries...)
+	return c.sendRequest(c.header, HTTP_METHOD_POST, strUrl, body, opts...)
 }
 
 func (c *Client) getMultipartReader(params url.Values) (reader io.Reader, contentType string, err error) {

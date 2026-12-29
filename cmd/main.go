@@ -203,13 +203,17 @@ var getCmd = &cli.Command{
 	Flags: []cli.Flag{},
 	Action: func(cctx *cli.Context) error {
 		strUrl := cctx.Args().First()
-		c := httpc.NewClient(httpc.WithTimeout(3))
+		c := httpc.NewClient(httpc.WithTimeout(3), httpc.WithDebug())
 		var body []byte
-		code, err := c.WithPrintCURL().Get(strUrl, nil, &body)
+		var queries = make(url.Values)
+		queries.Add("a", "1")
+		queries.Add("b", "2")
+		queries.Add("c", "3")
+		_, err := c.WithPrintCURL().Get(strUrl, httpc.WithReply(&body), httpc.WithQueries(queries))
 		if err != nil {
 			return log.Errorf("send request error [%s]", err)
 		}
-		log.Infof("response code [%v] body [%s]", code, body)
+		log.Infof("get response [%s]", string(body))
 		return nil
 	},
 }

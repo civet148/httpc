@@ -41,33 +41,40 @@ const (
 )
 
 type clientOption struct {
+	debug   bool
 	Timeout int
 	Header  http.Header
 	TlsConf *tls.Config
 }
 
-type Option func(*clientOption)
+type DialOption func(*clientOption)
 
-func WithTimeout(timeout int) Option {
+func WithTimeout(timeout int) DialOption {
 	return func(o *clientOption) {
 		o.Timeout = timeout
 	}
 }
-func WithValue(key, value string) Option {
+func WithValue(key, value string) DialOption {
 	return func(o *clientOption) {
 		o.Header.Add(key, value)
 	}
 }
 
-func WithHeader(header http.Header) Option {
+func WithHeader(header http.Header) DialOption {
 	return func(o *clientOption) {
 		o.Header = header
 	}
 }
 
-func WithTlsConf(tlsConf *tls.Config) Option {
+func WithTlsConf(tlsConf *tls.Config) DialOption {
 	return func(o *clientOption) {
 		o.TlsConf = tlsConf
+	}
+}
+
+func WithDebug() DialOption {
+	return func(o *clientOption) {
+		o.debug = true
 	}
 }
 
@@ -77,11 +84,11 @@ type Response struct {
 	Body        []byte
 }
 
-func (r *Response) Unmarshal(v interface{}) (err error) {
+func (r *Response) Unmarshal(v any) (err error) {
 	return json.Unmarshal(r.Body, v)
 }
 
-func (r *Response) Get(path string, data interface{}) (err error) {
+func (r *Response) Get(path string, data any) (err error) {
 	var values *fastjson.Value
 	values, err = fastjson.Parse(string(r.Body))
 	if err != nil {
