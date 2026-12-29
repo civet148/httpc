@@ -131,18 +131,8 @@ func (c *Client) WithUserAgent(uas ...string) *Client {
 }
 
 func (c *Client) Get(strUrl string, opts ...HttpOption) (r *Response, err error) {
-	var options = &Options{}
-	for _, o := range opts {
-		o(options)
-	}
-	if r, err = c.get(strUrl, options.queries); err != nil {
+	if r, err = c.get(strUrl, opts...); err != nil {
 		return r, err
-	}
-	if len(r.Body) != 0 && options.reply != nil {
-		if err = scanReply(r.Body, options.reply); err != nil {
-			log.Errorf("scan reply error [%s] data body [%s]", err, r.Body)
-			return r, nil
-		}
 	}
 	return r, nil
 }
@@ -324,17 +314,8 @@ func (c *Client) do(strMethod, strUrl string, data any, opts ...HttpOption) (r *
 	return
 }
 
-func (c *Client) get(strUrl string, values url.Values) (r *Response, err error) {
-
-	if values != nil {
-		u, err := url.Parse(strUrl)
-		if err != nil {
-			return nil, err
-		}
-		u.RawQuery = values.Encode()
-		strUrl = u.String()
-	}
-	return c.sendRequest(c.header, HTTP_METHOD_GET, strUrl, nil)
+func (c *Client) get(strUrl string, opts ...HttpOption) (r *Response, err error) {
+	return c.sendRequest(c.header, HTTP_METHOD_GET, strUrl, nil, opts...)
 }
 
 func (c *Client) makeQueryUrl(strUrl string, opts ...HttpOption) string {
@@ -407,6 +388,16 @@ func (c *Client) sendRequest(header http.Header, strMethod, strUrl string, body 
 	if r.Body, err = ioutil.ReadAll(resp.Body); err != nil {
 		log.Errorf("%s", err)
 		return
+	}
+	var options = &Options{}
+	for _, o := range opts {
+		o(options)
+	}
+	if len(r.Body) != 0 && options.reply != nil {
+		if err = scanReply(r.Body, options.reply); err != nil {
+			log.Errorf("scan reply error [%s] data body [%s]", err, r.Body)
+			return r, nil
+		}
 	}
 	return
 }

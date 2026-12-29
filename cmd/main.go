@@ -204,7 +204,7 @@ var getCmd = &cli.Command{
 	Action: func(cctx *cli.Context) error {
 		strUrl := cctx.Args().First()
 		c := httpc.NewClient(httpc.WithTimeout(3), httpc.WithDebug())
-		var body []byte
+		var body string
 		var queries = make(url.Values)
 		queries.Add("a", "1")
 		queries.Add("b", "2")
@@ -213,7 +213,7 @@ var getCmd = &cli.Command{
 		if err != nil {
 			return log.Errorf("send request error [%s]", err)
 		}
-		log.Infof("get response [%s]", string(body))
+		log.Infof("get response body [%s]", string(body))
 		return nil
 	},
 }
